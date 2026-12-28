@@ -25,30 +25,31 @@ button:hover:not(:disabled){border-color:var(--accent)}
 button:disabled{opacity:.45;cursor:default}
 button.main{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
 :focus-visible{outline:3px solid var(--accent);outline-offset:2px}
-.card{flex:1 1 auto;min-height:380px;max-height:520px;background:var(--card);border-radius:18px;border-top:6px solid var(--line);padding:16px 20px;display:flex;flex-direction:column}
+.card{background:var(--card);border-radius:14px;border-top:5px solid var(--line);padding:6px 18px 16px;min-height:200px;display:flex;flex-direction:column}
 .card.flagged{border-top-color:var(--flag)}
-.meta{display:flex;justify-content:space-between;gap:12px;color:var(--soft);font-variant-numeric:tabular-nums}
-.words{flex:1;display:grid;grid-template-rows:1fr 1fr;text-align:center}
-#czech{align-self:end;padding-bottom:18px;font-size:clamp(2rem,7vw,3.2rem);font-weight:750;line-height:1.12;letter-spacing:-.02em;text-wrap:balance;overflow-wrap:anywhere}
-#czech.long{font-size:clamp(1.5rem,5vw,2.2rem)}
-#spanish{align-self:start;padding-top:10px;font-size:clamp(1.5rem,5.4vw,2.3rem);font-weight:650;line-height:1.35;text-wrap:balance;overflow-wrap:anywhere}
+.meta{display:flex;justify-content:space-between;align-items:center;gap:12px;color:var(--soft);font-variant-numeric:tabular-nums}
+.meta label{color:var(--ink)}
+.words{flex:1;text-align:center}
+#czech{min-height:4.75rem;display:grid;align-items:center;font-size:clamp(1.9rem,7vw,2.9rem);font-weight:750;line-height:1.15;letter-spacing:-.02em;text-wrap:balance;overflow-wrap:anywhere}
+#czech.long{font-size:clamp(1.3rem,5vw,2rem)}
+#czech span{display:block}
+#spanish{min-height:3.1rem;padding-top:4px;font-size:clamp(1.4rem,5.4vw,2rem);font-weight:650;line-height:1.35;text-wrap:balance;overflow-wrap:anywhere}
 #spanish span{background:var(--mark);color:var(--on-mark);padding:.08em .4em;border-radius:6px;box-decoration-break:clone;-webkit-box-decoration-break:clone}
-.markrow{justify-content:center;display:flex}
-#msg{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;text-align:center}
-#msg p{margin:0;max-width:44ch;font-size:1.1rem}
+#msg{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;text-align:center;padding-top:10px}
+#msg p{margin:0;max-width:52ch}
 .nav{display:grid;grid-template-columns:1fr 1.5fr 1fr;gap:10px}
 .nav button{min-height:54px;padding:8px 6px}
 .foot{justify-content:space-between}
 .foot div{display:flex;flex-wrap:wrap;gap:10px}
 .keys{color:var(--soft);font-size:.875rem}
 @media (hover:none){.keys{display:none}}
-#warn{background:var(--mark);color:var(--on-mark);padding:10px 14px;border-radius:10px;margin:0}
+button.unsaved{background:var(--mark);border-color:var(--mark);color:var(--on-mark)}
+#status{margin:0;min-height:1.5em;color:var(--soft)}
 [hidden]{display:none!important}
 </style>
 </head>
 <body>
 <main>
- <p id="warn" role="alert" hidden>This browser is not saving data for this page, so your progress will be lost when you close it. Use Export CSV to keep it.</p>
  <div class="top"><h1>Word Frenzy</h1><div id="progress"></div></div>
  <div class="filters">
   <label>Filter <select id="type"></select></label>
@@ -57,9 +58,8 @@ button.main{background:var(--accent);border-color:var(--accent);color:var(--on-a
  </div>
  <section class="card" id="card">
   <div id="word" style="display:contents">
-   <div class="meta"><span id="wtype"></span><span id="count"></span></div>
+   <div class="meta"><span id="info"></span><label><input type="checkbox" id="mark"> Mark for review</label></div>
    <div class="words"><div id="czech" lang="cs"></div><div id="spanish" lang="es" aria-live="polite"></div></div>
-   <div class="markrow"><label><input type="checkbox" id="mark"> Mark for review</label></div>
   </div>
   <div id="msg" hidden><p id="msgtext"></p><button id="again">Go through the same order again</button></div>
  </section>
@@ -67,9 +67,10 @@ button.main{background:var(--accent);border-color:var(--accent);color:var(--on-a
   <button id="prev">Previous</button><button id="show">Show Answer</button><button id="next">Next</button>
  </div>
  <div class="foot">
-  <div><button id="shuffle">Restart &amp; Reshuffle</button><button id="export">Export CSV</button></div>
+  <div><button id="shuffle">Reshuffle</button><button id="export">Export CSV</button><button id="import">Import CSV</button><input type="file" id="file" accept=".csv,text/csv" hidden></div>
   <span class="keys">Keys: ← previous, ↓ answer, → next</span>
  </div>
+ <p id="status" role="status"></p>
 </main>
 <script type="application/json" id="data">[["předtímdříveantes","antes","předtím, dříve","adverb","","","0","false"],
 ["nikdonadie","nadie","nikdo","pronoun","","","0","false"],
@@ -1287,8 +1288,8 @@ function shuffled(a){
 }
 function index(){ posOf = new Map(state.order.map((k,i) => [k,i])); }
 function save(){
-  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); $("warn").hidden = true; }
-  catch (e) { $("warn").hidden = false; }
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); $("export").classList.remove("unsaved"); }
+  catch (e) { $("export").classList.add("unsaved"); }
 }
 function load(){
   let s = null;
@@ -1361,14 +1362,13 @@ function render(){
   $("word").hidden = !showWord; $("msg").hidden = showWord;
   $("card").classList.toggle("flagged", showWord && state.flags[w.key]);
   if (showWord) {
-    $("wtype").textContent = w.word_type;
-    $("count").textContent = "Tested " + state.counts[w.key] + "×";
-    $("czech").textContent = w.czech;
-    $("czech").classList.toggle("long", w.czech.length > 24);
+    $("info").textContent = w.word_type + ", tested " + state.counts[w.key] + "×";
+    const c = document.createElement("span"); c.textContent = w.czech; $("czech").replaceChildren(c);
+    $("czech").classList.toggle("long", w.czech.length > 22);
     $("mark").checked = state.flags[w.key];
   } else {
     $("msgtext").textContent = p.length
-      ? "You have reached the end of the list. Restart & Reshuffle gives you a new order and keeps your counts and review marks."
+      ? "You have reached the end of the list. Reshuffle gives you a new order and keeps your counts and review marks."
       : "No words match these filters." + (f.review ? " Mark some words for review, or turn off Only Review." : "");
     $("again").hidden = !p.length;
   }
@@ -1396,10 +1396,45 @@ function exportCsv(){
   document.body.append(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 10000);
 }
-function restart(){
-  if (!confirm("Start again with a new random order? Your test counts and review marks are kept.")) return;
+function reshuffle(){
   state.order = shuffled(state.order); index();
   state.current = null; state.ended = false; next();
+}
+
+// Accepts the exported file, and also one re-saved by Excel (semicolons or tabs, Windows-1250 text).
+function parseCsv(text){
+  text = text.replace(/^\ufeff/, "");
+  const head = text.split(/\r?\n/, 1)[0];
+  const sep = [",", ";", "\t"].reduce((a,b) => head.split(b).length > head.split(a).length ? b : a);
+  const rows = []; let row = [], v = "", quoted = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (quoted) { if (ch !== '"') v += ch; else if (text[i+1] === '"') { v += ch; i++; } else quoted = false; }
+    else if (ch === '"') quoted = true;
+    else if (ch === sep) { row.push(v); v = ""; }
+    else if (ch === "\n") { row.push(v); rows.push(row); row = []; v = ""; }
+    else if (ch !== "\r") v += ch;
+  }
+  if (v || row.length) { row.push(v); rows.push(row); }
+  return rows;
+}
+async function importCsv(file){
+  const buf = await file.arrayBuffer();
+  let text;
+  try { text = new TextDecoder("utf-8", { fatal: true }).decode(buf); }
+  catch (e) { text = new TextDecoder("windows-1250").decode(buf); }
+  const rows = parseCsv(text), head = (rows.shift() || []).map(h => h.trim().toLowerCase());
+  const [k, c, f] = ["key", "test_count", "review_flag"].map(n => head.indexOf(n));
+  if (k < 0 || c < 0 || f < 0) throw new Error("it needs the columns key, test_count and review_flag");
+  const known = rows.filter(r => BY_KEY.has(r[k])), other = rows.filter(r => r.length > 1 && !BY_KEY.has(r[k])).length;
+  if (!known.length) throw new Error("none of its words are in this app");
+  for (const r of known) {
+    if (/^\s*\d+\s*$/.test(r[c])) state.counts[r[k]] = parseInt(r[c], 10);
+    if (r[f] !== undefined) state.flags[r[k]] = /^(true|pravda|1)$/i.test(r[f].trim());
+  }
+  reshuffle();
+  const n = new Set(known.map(r => r[k])).size;
+  return "Imported " + n.toLocaleString("en") + (n === 1 ? " word" : " words") + " and reshuffled." + (other ? " Skipped " + other + " not in this app." : "");
 }
 function reveal(){ if (!$("show").disabled) { answer = true; render(); } }
 
@@ -1408,7 +1443,15 @@ $("type").append(new Option("all (" + WORDS.length + ")", "all"),
   ...[...types].sort((a,b) => b[1] - a[1]).map(([t,n]) => new Option(t + "s (" + n + ")", t)));
 
 $("next").onclick = next; $("prev").onclick = prev; $("show").onclick = reveal;
-$("shuffle").onclick = restart; $("export").onclick = exportCsv;
+$("shuffle").onclick = () => { $("status").textContent = ""; reshuffle(); };
+$("export").onclick = exportCsv;
+$("import").onclick = () => $("file").click();
+$("file").onchange = async e => {
+  const file = e.target.files[0]; if (!file) return;
+  try { $("status").textContent = await importCsv(file); }
+  catch (err) { $("status").textContent = "Could not import " + file.name + ": " + err.message + "."; }
+  e.target.value = "";
+};
 $("again").onclick = () => { state.current = null; state.ended = false; next(); };
 $("type").onchange = e => { state.filter.type = e.target.value; refilter(); };
 $("least").onchange = e => { state.filter.least = e.target.checked; refilter(); };
