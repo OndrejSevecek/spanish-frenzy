@@ -25,16 +25,17 @@ button:hover:not(:disabled){border-color:var(--accent)}
 button:disabled{opacity:.45;cursor:default}
 button.main{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
 :focus-visible{outline:3px solid var(--accent);outline-offset:2px}
-.card{background:var(--card);border-radius:14px;border-top:5px solid var(--line);padding:6px 18px 16px;min-height:200px;display:flex;flex-direction:column}
+.card{background:var(--card);border-radius:14px;border-top:5px solid var(--line);padding:4px 18px 12px;min-height:212px;display:flex;flex-direction:column}
 .card.flagged{border-top-color:var(--flag)}
 .meta{display:flex;justify-content:space-between;align-items:center;gap:12px;color:var(--soft);font-variant-numeric:tabular-nums}
 .meta label{color:var(--ink)}
 .words{flex:1;text-align:center}
-#czech{min-height:4.75rem;display:grid;align-items:center;font-size:clamp(1.9rem,7vw,2.9rem);font-weight:750;line-height:1.15;letter-spacing:-.02em;text-wrap:balance;overflow-wrap:anywhere}
-#czech.long{font-size:clamp(1.3rem,5vw,2rem)}
+#czech{min-height:4.4rem;display:grid;align-items:center;font-size:clamp(1.9rem,7vw,2.9rem);font-weight:750;line-height:1.15;letter-spacing:-.02em;text-wrap:balance;overflow-wrap:anywhere}
+#czech.long{font-size:clamp(1.3rem,5vw,1.9rem)}
 #czech span{display:block}
-#spanish{min-height:3.1rem;padding-top:4px;font-size:clamp(1.4rem,5.4vw,2rem);font-weight:650;line-height:1.35;text-wrap:balance;overflow-wrap:anywhere}
+#spanish{min-height:4.6rem;padding-top:2px;font-size:clamp(1.4rem,5.4vw,2rem);font-weight:650;line-height:1.35;text-wrap:balance;overflow-wrap:anywhere}
 #spanish span{background:var(--mark);color:var(--on-mark);padding:.08em .4em;border-radius:6px;box-decoration-break:clone;-webkit-box-decoration-break:clone}
+#spanish .forms{margin-top:2px;font-size:clamp(.95rem,4vw,1.2rem);font-weight:500;line-height:1.4}
 #msg{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;text-align:center;padding-top:10px}
 #msg p{margin:0;max-width:52ch}
 .nav{display:grid;grid-template-columns:1fr 1.5fr 1fr;gap:10px}
@@ -1279,7 +1280,9 @@ const WORDS = JSON.parse(document.getElementById("data").textContent)
 const BY_KEY = new Map(WORDS.map(w => [w.key, w]));
 const $ = id => document.getElementById(id);
 
-let state, posOf, answer = false;
+const COUNT_AFTER_MS = 1000;   // a word counts as tested once it has been on screen this long
+
+let state, posOf, answer = false, timer = 0;
 
 function shuffled(a){
   a = a.slice();
@@ -1300,6 +1303,7 @@ function load(){
   // Follow changes of the built-in list: drop removed words, mix new ones into the part still ahead.
   s.order = [...new Set(s.order)].filter(k => BY_KEY.has(k));
   if (!BY_KEY.has(s.current)) s.current = null;
+  if (typeof s.counted !== "boolean") s.counted = true;   // saved by an older version, which counted at once
   const have = new Set(s.order), from = s.current ? s.order.indexOf(s.current) + 1 : 0;
   for (const w of WORDS) {
     if (!have.has(w.key)) s.order.splice(from + Math.floor(Math.random() * (s.order.length - from + 1)), 0, w.key);
@@ -1325,8 +1329,18 @@ function testSet(){
   return p.filter(k => state.counts[k] === m);
 }
 function display(k){
-  state.current = k; state.ended = false; state.counts[k]++; answer = false;
-  save(); render();
+  state.current = k; state.ended = false; state.counted = false; answer = false;
+  save(); render(); startTimer();
+}
+// Runs only while an uncounted word is really visible; a hidden tab starts the second again on return.
+function startTimer(){
+  clearTimeout(timer);
+  if (!state.current || state.ended || state.counted || document.hidden) return;
+  timer = setTimeout(() => {
+    if (state.ended || state.counted) return;
+    state.counts[state.current]++; state.counted = true;
+    save(); render();
+  }, COUNT_AFTER_MS);
 }
 function next(){
   const set = testSet(), at = state.current ? posOf.get(state.current) : -1;
@@ -1346,9 +1360,9 @@ function prev(){ const k = prevKey(); if (k !== undefined) display(k); }
 function refilter(){
   const p = pool(), c = state.current;
   if (c && !state.ended && p.includes(c)) {
-    // The shown word has already been counted, so compare its count from before it was shown.
+    // The shown word may already have been counted, so compare its count from before it was shown.
     const others = p.filter(k => k !== c);
-    if (!state.filter.least || state.counts[c] - 1 <= lowest(others)) { save(); render(); return; }
+    if (!state.filter.least || state.counts[c] - (state.counted ? 1 : 0) <= lowest(others)) { save(); render(); return; }
   }
   const set = testSet(), at = c ? posOf.get(c) : -1;
   const k = set.find(k => posOf.get(k) > at) ?? set[0];
@@ -1372,8 +1386,17 @@ function render(){
       : "No words match these filters." + (f.review ? " Mark some words for review, or turn off Only Review." : "");
     $("again").hidden = !p.length;
   }
-  $("spanish").replaceChildren();
-  if (showWord && answer) { const s = document.createElement("span"); s.textContent = w.spanish; $("spanish").append(s); }
+  // Rebuilt only when it changes, so that counting a word does not make a screen reader repeat the answer.
+  const shown = showWord && answer ? w.key : "";
+  if ($("spanish").dataset.shown !== shown) {
+    $("spanish").dataset.shown = shown; $("spanish").replaceChildren();
+    if (shown) {
+      const s = document.createElement("span"); s.textContent = w.spanish; $("spanish").append(s);
+      if (w.word_type === "verb" && w.verb_forms) {
+        const d = document.createElement("div"); d.className = "forms"; d.textContent = w.verb_forms; $("spanish").append(d);
+      }
+    }
+  }
   const at = showWord ? p.indexOf(w.key) : -1, n = p.length.toLocaleString("en");
   if (!p.length) $("progress").textContent = "0 words";
   else if (f.least) { const m = lowest(p); $("progress").textContent = p.filter(k => state.counts[k] === m).length.toLocaleString("en") + " of " + n + " left at " + m + "×"; }
@@ -1463,10 +1486,11 @@ document.addEventListener("keydown", e => {
   if (b) { e.preventDefault(); $(b).click(); }
 });
 // Keep a second open tab in step instead of letting it overwrite newer progress.
-addEventListener("storage", e => { if (e.key === STORAGE_KEY && e.newValue) { const c = state.current; load(); if (state.current !== c) answer = false; render(); } });
+addEventListener("storage", e => { if (e.key === STORAGE_KEY && e.newValue) { const c = state.current; clearTimeout(timer); load(); if (state.current !== c) answer = false; render(); } });
+document.addEventListener("visibilitychange", startTimer);
 
 load();
-if (!state.current && !state.ended) refilter(); else { save(); render(); }   // a reload does not count the word again
+if (!state.current && !state.ended) refilter(); else { save(); render(); startTimer(); }   // a reload does not count the same word twice
 </script>
 </body>
 </html>
